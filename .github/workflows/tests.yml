@@ -80,11 +80,13 @@ jobs:
                   if failure is not None or error is not None:
                       failed += 1
                       elem = failure if failure is not None else error
-                      msg = (elem.attrib.get("message") or (elem.text or "").strip().splitlines()[-1:] or ["failed"])[0]
+                      raw_lines = [line.strip() for line in (elem.text or "").splitlines() if line.strip()]
+                      msg = raw_lines[-1] if raw_lines else elem.attrib.get("message", "").strip() or "failed"
                       grouped[classname].append(("FAIL", name, msg))
                   elif skip is not None:
                       skipped += 1
-                      grouped[classname].append(("SKIP", name, skip.attrib.get("message", "")))
+                      msg = skip.attrib.get("message", "").strip()
+                      grouped[classname].append(("SKIP", name, msg))
                   else:
                       passed += 1
                       grouped[classname].append(("PASS", name, ""))
@@ -107,7 +109,7 @@ jobs:
                   elif status == "SKIP":
                       print(f"{child_pad}{t_branch}{name}() {YELLOW}[SKIP]{RESET} {msg}")
                   else:
-                      print(f"{child_pad}{t_branch}{name}() {RED}[X] {msg}{RESET}")
+                      print(f"{child_pad}{t_branch}{name}() {RED}[X]: {msg}{RESET}")
 
           summary_env = os.environ.get("GITHUB_STEP_SUMMARY")
           if summary_env:
@@ -119,16 +121,3 @@ jobs:
                   "| Test | Status | Details |",
                   "| --- | --- | --- |",
               ]
-              for classname, cases in classes:
-                  for status, name, msg in cases:
-                      safe_msg = msg.replace("|", "\\|")
-                      lines.append(f"| `{classname}.{name}` | {status} | {safe_msg} |")
-              Path(summary_env).open("a", encoding="utf-8").write("\n".join(lines) + "\n")
-          EOF
-
-      - name: Upload JUnit test report
-        if: always()
-        uses: actions/upload-artifact@v5
-        with:
-          name: junit-report
-          path: reports/junit.xml
