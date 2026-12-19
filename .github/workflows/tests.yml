@@ -35,124 +35,14 @@ jobs:
           python -m pip install --upgrade pip
           pip install pytest
 
-      - name: Run pytest suite (JUnit XML)
-        id: pytest
+      - name: Run tests
         env:
           PYTHONPATH: .
         run: |
-          set -o pipefail
           mkdir -p reports
-          pytest -v --tb=short --junitxml=reports/junit.xml | tee reports/pytest.log
-
-      - name: Print JUnit tree & summary
-        if: always()
-        shell: bash
-        run: |
-          python3 - <<'EOF'
-          import os
-          import re
-          import xml.etree.ElementTree as ET
-          from collections import defaultdict
-          from pathlib import Path
-
-          xml_path = Path("reports/junit.xml")
-          if not xml_path.exists():
-              print("No reports/junit.xml found.")
-              raise SystemExit(0)
-
-          GREEN = "\033[32m"
-          RED = "\033[31m"
-          YELLOW = "\033[33m"
-          RESET = "\033[0m"
-          ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
-
-          def clean(s: str) -> str:
-              return ANSI_RE.sub("", s or "").strip()
-
-          def failure_reason(elem) -> str:
-              text = clean(elem.text or "")
-              if text:
-                  lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
-                  for ln in reversed(lines):
-                      if ln.startswith(("AssertionError", "TypeError", "ValueError", "KeyError", "IndexError", "AttributeError", "RuntimeError")):
-                          return ln
-                      if ln.startswith("E ") or ln.startswith("E\t"):
-                          return re.sub(r"^E\s+", "", ln)
-                  # Fallback to the assertion line if no exception prefix matched
-                  for ln in reversed(lines):
-                      if ln.startswith("assert "):
-                          return ln
-                  return lines[-1]
-              return clean(elem.attrib.get("message", "")) or "failed"
-
-          root = ET.parse(xml_path).getroot()
-          suites = [root] if root.tag == "testsuite" else list(root.findall("testsuite"))
-
-          grouped = defaultdict(list)
-          passed = failed = skipped = 0
-
-          for suite in suites:
-              for case in suite.findall("testcase"):
-                  classname = case.attrib.get("classname", "tests")
-                  name = case.attrib.get("name", "")
-                  failure = case.find("failure")
-                  error = case.find("error")
-                  skip = case.find("skipped")
-
-                  if failure is not None or error is not None:
-                      failed += 1
-                      reason = failure_reason(failure if failure is not None else error)
-                      grouped[classname].append(("FAIL", name, reason))
-                  elif skip is not None:
-                      skipped += 1
-                      reason = clean(skip.attrib.get("message", ""))
-                      grouped[classname].append(("SKIP", name, reason))
-                  else:
-                      passed += 1
-                      grouped[classname].append(("PASS", name, ""))
-
-          print(f"JUnit XML ({passed} passed, {failed} failed, {skipped} skipped)")
-          classes = list(grouped.items())
-          for c_idx, (classname, cases) in enumerate(classes):
-              c_last = c_idx == len(classes) - 1
-              c_prefix = "\\-- " if c_last else "|-- "
-              has_fail = any(st == "FAIL" for st, _, _ in cases)
-              c_badge = f"{RED}[X]{RESET}" if has_fail else f"{GREEN}[OK]{RESET}"
-              print(f"{c_prefix}{classname} {c_badge}")
-
-              pad = "    " if c_last else "|   "
-              for t_idx, (status, name, reason) in enumerate(cases):
-                  t_last = t_idx == len(cases) - 1
-                  branch = "\\-- " if t_last else "+-- "
-                  if status == "PASS":
-                      print(f"{pad}{branch}{name}() {GREEN}[OK]{RESET}")
-                  elif status == "SKIP":
-                      suffix = f" ({reason})" if reason else ""
-                      print(f"{pad}{branch}{name}() {YELLOW}[SKIP]{RESET}{suffix}")
-                  else:
-                      print(f"{pad}{branch}{name}() {RED}[X] {reason}{RESET}")
-
-          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
-          if summary_path:
-              md = [
-                  f"**Passed:** {passed} | **Failed:** {failed} | **Skipped:** {skipped}",
-                  "",
-                  "### Pytest Results",
-                  "",
-                  "| Test | Status | Details |",
-                  "| --- | --- | --- |",
-              ]
-              for classname, cases in classes:
-                  for status, name, reason in cases:
-                      safe_reason = reason.replace("|", "\\|")
-                      md.append(f"| `{classname}.{name}` | {status} | {safe_reason} |")
-              with open(summary_path, "a", encoding="utf-8") as f:
-                  f.write("\n".join(md) + "\n")
-          EOF
-
-      - name: Upload JUnit test report
-        if: always()
-        uses: actions/upload-artifact@v5
-        with:
-          name: junit-report
-          path: reports/junit.xml
+          set +e
+          pytest -q --tb=short --junitxml=reports/junit.xml > reports/pytest.log 2>&1
+          rc=$?
+          set -e
+          python3 scripts/junit_tree.py reports/junit.xml
+          exit "$rc"
