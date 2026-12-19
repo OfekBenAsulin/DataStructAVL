@@ -42,44 +42,88 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p reports
-          pytest -v --junitxml=reports/junit.xml | tee reports/pytest.log
+          pytest -v --tb=line --junitxml=reports/junit.xml | tee reports/pytest.log
 
-      - name: Publish test summary
+      - name: Print JUnit tree & summary
         if: always()
         shell: bash
         run: |
           python - <<'EOF'
           import os
           import xml.etree.ElementTree as ET
+          from collections import defaultdict
           from pathlib import Path
 
           xml_path = Path("reports/junit.xml")
-          summary_env = os.environ.get("GITHUB_STEP_SUMMARY")
-          if not xml_path.exists() or not summary_env:
+          if not xml_path.exists():
               raise SystemExit(0)
 
-          summary_path = Path(summary_env)
+          GREEN = "\033[32m"
+          RED = "\033[31m"
+          YELLOW = "\033[33m"
+          RESET = "\033[0m"
+
           root = ET.parse(xml_path).getroot()
           suites = [root] if root.tag == "testsuite" else list(root.findall("testsuite"))
-          lines = ["### Pytest Results", "", "| Test | Status |", "| --- | --- |"]
+
+          grouped = defaultdict(list)
           passed = failed = skipped = 0
 
           for suite in suites:
               for case in suite.findall("testcase"):
-                  name = f"{case.attrib.get('classname', '')}.{case.attrib.get('name', '')}".strip(".")
-                  if case.find("failure") is not None or case.find("error") is not None:
+                  classname = case.attrib.get("classname", "tests")
+                  name = case.attrib.get("name", "")
+                  failure = case.find("failure")
+                  error = case.find("error")
+                  skip = case.find("skipped")
+
+                  if failure is not None or error is not None:
                       failed += 1
-                      lines.append(f"| `{name}` | FAIL |")
-                  elif case.find("skipped") is not None:
+                      elem = failure if failure is not None else error
+                      msg = (elem.attrib.get("message") or (elem.text or "").strip().splitlines()[-1:] or ["failed"])[0]
+                      grouped[classname].append(("FAIL", name, msg))
+                  elif skip is not None:
                       skipped += 1
-                      lines.append(f"| `{name}` | SKIP |")
+                      grouped[classname].append(("SKIP", name, skip.attrib.get("message", "")))
                   else:
                       passed += 1
-                      lines.append(f"| `{name}` | PASS |")
+                      grouped[classname].append(("PASS", name, ""))
 
-          header = f"**Passed:** {passed} | **Failed:** {failed} | **Skipped:** {skipped}"
-          with summary_path.open("a", encoding="utf-8") as f:
-              f.write(header + "\n\n" + "\n".join(lines) + "\n")
+          print(f"+-- JUnit XML ({passed} passed, {failed} failed, {skipped} skipped)")
+          classes = list(grouped.items())
+          for c_idx, (classname, cases) in enumerate(classes):
+              c_last = c_idx == len(classes) - 1
+              c_prefix = "'-- " if c_last else "|-- "
+              c_has_fail = any(status == "FAIL" for status, _, _ in cases)
+              c_tag = f"{RED}[X]{RESET}" if c_has_fail else f"{GREEN}[OK]{RESET}"
+              print(f"{c_prefix}{classname} {c_tag}")
+
+              child_pad = "    " if c_last else "|   "
+              for t_idx, (status, name, msg) in enumerate(cases):
+                  t_last = t_idx == len(cases) - 1
+                  t_branch = "'-- " if t_last else "+-- "
+                  if status == "PASS":
+                      print(f"{child_pad}{t_branch}{name}() {GREEN}[OK]{RESET}")
+                  elif status == "SKIP":
+                      print(f"{child_pad}{t_branch}{name}() {YELLOW}[SKIP]{RESET} {msg}")
+                  else:
+                      print(f"{child_pad}{t_branch}{name}() {RED}[X] {msg}{RESET}")
+
+          summary_env = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_env:
+              lines = [
+                  f"**Passed:** {passed} | **Failed:** {failed} | **Skipped:** {skipped}",
+                  "",
+                  "### Pytest Results",
+                  "",
+                  "| Test | Status | Details |",
+                  "| --- | --- | --- |",
+              ]
+              for classname, cases in classes:
+                  for status, name, msg in cases:
+                      safe_msg = msg.replace("|", "\\|")
+                      lines.append(f"| `{classname}.{name}` | {status} | {safe_msg} |")
+              Path(summary_env).open("a", encoding="utf-8").write("\n".join(lines) + "\n")
           EOF
 
       - name: Upload JUnit test report
