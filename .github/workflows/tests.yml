@@ -2,15 +2,27 @@ name: Python Tests
 
 on:
   push:
-    branches: [main]
-  pull_request:
-    branches: [main]
+    branches: ["**"]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
 
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout code (SHA-256 safe)
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf "${{ github.workspace }}"
+          mkdir -p "${{ github.workspace }}"
+          cd "${{ github.workspace }}"
+          git init --object-format=sha256
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git fetch --depth=1 origin "${{ github.sha }}"
+          git checkout --detach FETCH_HEAD
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -23,14 +35,14 @@ jobs:
           python -m pip install --upgrade pip
           pip install pytest
 
-      - name: Run pytest suite (JUnit XML)
+      - name: Run tests
         env:
           PYTHONPATH: .
-        run: mkdir -p reports && pytest --junitxml=reports/junit.xml
-
-      - name: Upload JUnit test report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: junit-report
-          path: reports/junit.xml
+        run: |
+          mkdir -p reports
+          set +e
+          pytest -q --tb=short --junitxml=reports/junit.xml > reports/pytest.log 2>&1
+          rc=$?
+          set -e
+          python3 scripts/junit_tree.py reports/junit.xml
+          exit "$rc"

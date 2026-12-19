@@ -5,3 +5,4 @@ build-backend = "setuptools.build_meta"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = [".", "tests"]
+python_files = ["test_*.py", "student_tester.py"]
