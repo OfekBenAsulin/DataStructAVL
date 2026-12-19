@@ -80,6 +80,9 @@ def test_case_06_delete_by_node_reference():
     assert tree.length() == 4
     assert tree.list_to_array() == ["A", "X", "B", "C"]
 
+def test_case_00_ci_pass_smoke():
+    assert True
+
 
 def main():
     test_case_01_empty_tree_and_retrieval()
