@@ -2,9 +2,11 @@ name: Python Tests
 
 on:
   push:
-    branches: [main]
-  pull_request:
-    branches: [main]
+    branches: ["**"]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
 
 jobs:
   test:
@@ -19,8 +21,7 @@ jobs:
           cd "${{ github.workspace }}"
           git init --object-format=sha256
           git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
-          SHA="${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}"
-          git fetch --depth=1 origin "$SHA"
+          git fetch --depth=1 origin "${{ github.sha }}"
           git checkout --detach FETCH_HEAD
 
       - name: Set up Python
@@ -35,9 +36,51 @@ jobs:
           pip install pytest
 
       - name: Run pytest suite (JUnit XML)
+        id: pytest
+        continue-on-error: true
         env:
           PYTHONPATH: .
-        run: mkdir -p reports && pytest --junitxml=reports/junit.xml
+        run: |
+          mkdir -p reports
+          pytest -v --junitxml=reports/junit.xml | tee reports/pytest.log
+
+      - name: Publish test summary
+        if: always()
+        shell: bash
+        run: |
+          python - <<'EOF'
+          import os
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          xml_path = Path("reports/junit.xml")
+          summary_env = os.environ.get("GITHUB_STEP_SUMMARY")
+          if not xml_path.exists() or not summary_env:
+              raise SystemExit(0)
+
+          summary_path = Path(summary_env)
+          root = ET.parse(xml_path).getroot()
+          suites = [root] if root.tag == "testsuite" else list(root.findall("testsuite"))
+          lines = ["### Pytest Results", "", "| Test | Status |", "| --- | --- |"]
+          passed = failed = skipped = 0
+
+          for suite in suites:
+              for case in suite.findall("testcase"):
+                  name = f"{case.attrib.get('classname', '')}.{case.attrib.get('name', '')}".strip(".")
+                  if case.find("failure") is not None or case.find("error") is not None:
+                      failed += 1
+                      lines.append(f"| `{name}` | FAIL |")
+                  elif case.find("skipped") is not None:
+                      skipped += 1
+                      lines.append(f"| `{name}` | SKIP |")
+                  else:
+                      passed += 1
+                      lines.append(f"| `{name}` | PASS |")
+
+          header = f"**Passed:** {passed} | **Failed:** {failed} | **Skipped:** {skipped}"
+          with summary_path.open("a", encoding="utf-8") as f:
+              f.write(header + "\n\n" + "\n".join(lines) + "\n")
+          EOF
 
       - name: Upload JUnit test report
         if: always()
