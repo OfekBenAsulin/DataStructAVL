@@ -1,5 +1,4 @@
 import os
-import re
 import sys
 import xml.etree.ElementTree as ET
 from collections import defaultdict
@@ -13,36 +12,25 @@ GREEN = "\033[32m"
 RED = "\033[31m"
 YELLOW = "\033[33m"
 RESET = "\033[0m"
-ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
-EXC_RE = re.compile(r"^(?:[A-Za-z_][\w.]*(?:Error|Exception|Exit)|AssertionError)\b")
 
 
-def clean(value: str) -> str:
-    return ANSI_RE.sub("", value or "").strip()
-
-
-def extract_failure_msg(elem: ET.Element) -> str:
-    raw_lines = [clean(line) for line in (elem.text or "").splitlines() if clean(line)]
-    e_lines = [re.sub(r"^E\s+", "", line).strip() for line in raw_lines if re.match(r"^E\s+", line)]
-
-    # Prefer the actual assertion or exception summary over "+ where ..." helper lines.
-    for line in reversed(e_lines):
-        if line.startswith("assert ") or EXC_RE.match(line):
-            return line
-
-    for line in reversed(e_lines):
-        if not line.startswith("+") and not line.startswith("where "):
-            return line
-
-    attr_msg = clean(elem.attrib.get("message", ""))
-    if attr_msg:
-        attr_lines = [clean(line) for line in attr_msg.splitlines() if clean(line)]
-        for line in reversed(attr_lines):
-            if line.startswith("assert ") or EXC_RE.match(line):
-                return line
-        return attr_lines[-1]
-
-    return e_lines[-1] if e_lines else (raw_lines[-1] if raw_lines else "failed")
+def get_msg(elem):
+    if elem is None:
+        return "failed"
+    text = (elem.text or "").strip()
+    if text:
+        lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+        for ln in reversed(lines):
+            if ln.startswith("E "):
+                cleaned = ln[2:].strip()
+                if not cleaned.startswith("+") and not cleaned.startswith("where "):
+                    return cleaned
+        for ln in reversed(lines):
+            if "Error:" in ln or ln.startswith("assert "):
+                return ln
+        return lines[-1]
+    attr = (elem.attrib.get("message") or "").strip()
+    return attr.splitlines()[-1].strip() if attr else "failed"
 
 
 root = ET.parse(xml_path).getroot()
@@ -55,16 +43,17 @@ for suite in suites:
     for case in suite.findall("testcase"):
         cls = case.attrib.get("classname", "tests")
         name = case.attrib.get("name", "")
-        fail = case.find("failure") if case.find("failure") is not None else case.find("error")
+        fail = case.find("failure")
+        if fail is None:
+            fail = case.find("error")
         skip = case.find("skipped")
 
         if fail is not None:
             failed += 1
-            msg = extract_failure_msg(fail)
-            grouped[cls].append(("FAIL", name, msg))
+            grouped[cls].append(("FAIL", name, get_msg(fail)))
         elif skip is not None:
             skipped += 1
-            msg = clean(skip.attrib.get("message", ""))
+            msg = (skip.attrib.get("message") or "").strip()
             grouped[cls].append(("SKIP", name, msg))
         else:
             passed += 1
@@ -76,8 +65,35 @@ items = list(grouped.items())
 for i, (cls, cases) in enumerate(items):
     last = i == len(items) - 1
     cls_branch = "└── " if last else "├── "
-    has_fail = any(status == "FAIL" for status, _, _ in cases)
+    has_fail = any(s == "FAIL" for s, _, _ in cases)
     badge = f"{RED}[X]{RESET}" if has_fail else f"{GREEN}[OK]{RESET}"
     print(f"{cls_branch}{cls} {badge}")
 
     pad = "    " if last else "│   "
+    for j, (status, name, msg) in enumerate(cases):
+        t_last = j == len(cases) - 1
+        branch = "└── " if t_last else "├── "
+        if status == "PASS":
+            print(f"{pad}{branch}{name}() {GREEN}[OK]{RESET}")
+        elif status == "SKIP":
+            suffix = f" ({msg})" if msg else ""
+            print(f"{pad}{branch}{name}() {YELLOW}[SKIP]{RESET}{suffix}")
+        else:
+            print(f"{pad}{branch}{name}() {RED}[X] {msg}{RESET}")
+
+summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+if summary_path:
+    md = [
+        f"**Passed:** {passed} | **Failed:** {failed} | **Skipped:** {skipped}",
+        "",
+        "### Pytest Results",
+        "",
+        "| Test | Status | Details |",
+        "| --- | --- | --- |",
+    ]
+    for cls, cases in items:
+        for status, name, msg in cases:
+            safe_msg = msg.replace("|", "\\|")
+            md.append(f"| `{cls}.{name}` | {status} | {safe_msg} |")
+    with open(summary_path, "a", encoding="utf-8") as fh:
+        fh.write("\n".join(md) + "\n")
