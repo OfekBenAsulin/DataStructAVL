@@ -10,9 +10,14 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
+      - name: Initialize SHA-256 repository
+        run: |
+          git init --object-format=sha256 "${{ github.workspace }}"
+          git -C "${{ github.workspace }}" config --local extensions.objectFormat sha256
+
       - uses: actions/checkout@v5
         with:
-          ref: ${{ github.event_name == 'pull_request' && github.head_ref || '' }}
+          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@v5
