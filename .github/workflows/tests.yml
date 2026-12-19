@@ -50,6 +50,7 @@ jobs:
         run: |
           python - <<'EOF'
           import os
+          import re
           import xml.etree.ElementTree as ET
           from collections import defaultdict
           from pathlib import Path
@@ -69,6 +70,17 @@ jobs:
           grouped = defaultdict(list)
           passed = failed = skipped = 0
 
+          def extract_failure_msg(elem):
+              text = elem.text or ""
+              lines = [line.strip() for line in text.splitlines() if line.strip()]
+              for line in reversed(lines):
+                  if line.startswith("E   ") or line.startswith("E\t"):
+                      return re.sub(r"^E\s+", "", line)
+              attr_msg = (elem.attrib.get("message") or "").strip()
+              if attr_msg:
+                  return attr_msg.splitlines()[-1].strip()
+              return lines[-1] if lines else "failed"
+
           for suite in suites:
               for case in suite.findall("testcase"):
                   classname = case.attrib.get("classname", "tests")
@@ -80,12 +92,11 @@ jobs:
                   if failure is not None or error is not None:
                       failed += 1
                       elem = failure if failure is not None else error
-                      raw_lines = [line.strip() for line in (elem.text or "").splitlines() if line.strip()]
-                      msg = raw_lines[-1] if raw_lines else elem.attrib.get("message", "").strip() or "failed"
+                      msg = extract_failure_msg(elem)
                       grouped[classname].append(("FAIL", name, msg))
                   elif skip is not None:
                       skipped += 1
-                      msg = skip.attrib.get("message", "").strip()
+                      msg = (skip.attrib.get("message") or "").strip()
                       grouped[classname].append(("SKIP", name, msg))
                   else:
                       passed += 1
@@ -121,3 +132,17 @@ jobs:
                   "| Test | Status | Details |",
                   "| --- | --- | --- |",
               ]
+              for classname, cases in classes:
+                  for status, name, msg in cases:
+                      safe_msg = msg.replace("|", "\\|")
+                      lines.append(f"| `{classname}.{name}` | {status} | {safe_msg} |")
+              with Path(summary_env).open("a", encoding="utf-8") as fh:
+                  fh.write("\n".join(lines) + "\n")
+          EOF
+
+      - name: Upload JUnit test report
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: junit-report
+          path: reports/junit.xml
