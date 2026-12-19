@@ -37,10 +37,10 @@ jobs:
 
       - name: Run pytest suite (JUnit XML)
         id: pytest
-        continue-on-error: true
         env:
           PYTHONPATH: .
         run: |
+          set -o pipefail
           mkdir -p reports
           pytest -v --junitxml=reports/junit.xml | tee reports/pytest.log
 
