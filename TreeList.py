@@ -91,21 +91,21 @@ class TreeList:
 # helper method for retrieve and finger_retrieve ---------------------------------------
 
     def _select_from(self, curr: AVLNode, i: int, search_time: int) -> tuple[AVLNode | None, int]:
-            """Descend from real node curr looking for 0-based index i in its subtree."""
-            k = i
-            while True:
-                left_size = curr.left.size
-                if k == left_size:
-                    return curr, search_time
-                if k < left_size:
-                    curr = curr.left
-                else:
-                    k -= left_size + 1
-                    curr = curr.right
+        """Descend from real node curr looking for 0-based index i in its subtree."""
+        k = i
+        while True:
+            left_size = curr.left.size
+            if k == left_size:
+                return curr, search_time
+            if k < left_size:
+                curr = curr.left
+            else:
+                k -= left_size + 1
+                curr = curr.right
 
-                if not curr.is_real_node():
-                    return None, search_time + 1
-                search_time += 1
+            if not curr.is_real_node():
+                return None, search_time + 1
+            search_time += 1
 
 #---------------------------------------------------------------------------------------                
 
