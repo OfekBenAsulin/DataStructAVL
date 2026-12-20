@@ -136,20 +136,188 @@ class TreeList:
 
         return self._select_from(curr, i, search_time)
 
+
+    def _rotate_right(self, y: AVLNode) -> AVLNode:
+        """Perform a right rotation around y and return the new subtree root."""
+        x = y.left
+        b = x.right
+        parent = y.parent
+
+        x.parent = parent
+        if parent is None:
+            self.root = x
+        elif parent.left is y:
+            parent.left = x
+        else:
+            parent.right = x
+
+        x.right = y
+        y.parent = x
+
+        y.left = b
+        if b.is_real_node():
+            b.parent = y
+
+        y.update_height()
+        y.update_size()
+        x.update_height()
+        x.update_size()
+        return x
+
+    def _rotate_left(self, x: AVLNode) -> AVLNode:
+        """Perform a left rotation around x and return the new subtree root."""
+        y = x.right
+        b = y.left
+        parent = x.parent
+
+        y.parent = parent
+        if parent is None:
+            self.root = y
+        elif parent.left is x:
+            parent.left = y
+        else:
+            parent.right = y
+
+        y.left = x
+        x.parent = y
+
+        x.right = b
+        if b.is_real_node():
+            b.parent = x
+
+        x.update_height()
+        x.update_size()
+        y.update_height()
+        y.update_size()
+        return y
+
+    def _rebalance_node(self, y: AVLNode) -> tuple[AVLNode, int]:
+        """Fix an imbalanced node (|BF| == 2); return (new_subroot, rotations_done)."""
+        bf = y.balance_factor()
+        if bf == 2:
+            if y.left.balance_factor() < 0:
+                self._rotate_left(y.left)
+                return self._rotate_right(y), 2
+            return self._rotate_right(y), 1
+        if y.right.balance_factor() > 0:
+            self._rotate_right(y.right)
+            return self._rotate_left(y), 2
+        return self._rotate_left(y), 1
+
+    def _rebalance_after_insert(self, start: AVLNode | None, stop_node: AVLNode | None) -> tuple[int, int, int]:
+        """Rebalance upwards after insertion and return (rotations, upwards_traversals, size_updates)."""
+        rotations = 0
+        upwards_traversals = 0
+        size_updates = 0
+        reached_left_spine = False
+
+        y = start
+        while y is not None:
+            if y is stop_node:
+                reached_left_spine = True
+
+            if abs(y.balance_factor()) == 2:
+                subroot, rot = self._rebalance_node(y)
+                rotations += rot
+                y = subroot.parent
+                break
+
+            height_changed = y.update_height()
+            y.update_size()
+            if not height_changed:
+                y = y.parent
+                break
+
+            upwards_traversals += 1
+            y = y.parent
+
+        if not (self.is_lazy and reached_left_spine):
+            while y is not None:
+                if self.is_lazy and y is stop_node:
+                    break
+                y.update_size()
+                size_updates += 1
+                y = y.parent
+
+        return rotations, upwards_traversals, size_updates
+
+    def _insert_from(self, curr: AVLNode, i: int, s: str, search_time: int, stop_node: AVLNode | None) -> tuple[AVLNode, int, int, int, int]:
+        """Descend from real node curr to insert s at global index i."""
+        k = i
+        while True:
+            left_size = curr.left.size
+            if k <= left_size:
+                if not curr.left.is_real_node():
+                    new_node = AVLNode(s)
+                    curr.left = new_node
+                    new_node.parent = curr
+                    search_time += 1
+                    break
+                curr = curr.left
+                search_time += 1
+            else:
+                k -= left_size + 1
+                if not curr.right.is_real_node():
+                    new_node = AVLNode(s)
+                    curr.right = new_node
+                    new_node.parent = curr
+                    search_time += 1
+                    break
+                curr = curr.right
+                search_time += 1
+
+        if i == 0:
+            self._first = new_node
+        if i == self._length:
+            self._last = new_node
+        self._length += 1
+
+        rotations, upwards_traversals, size_updates = self._rebalance_after_insert(new_node.parent, stop_node)
+        return new_node, search_time, rotations, upwards_traversals, size_updates
+
+
+
     def insert(self, i: int, s: str) -> tuple[AVLNode, int, int, int, int]:
         """Insert value s at index i, starting the search at the root.
 
         Return (node, search_time, rotations, upwards_traversals, size_updates).
         The node in the result is the newly inserted node.
         """
-        pass
+        if not self.root.is_real_node():
+            new_node = AVLNode(s)
+            self.root = new_node
+            self._first = new_node
+            self._last = new_node
+            self._length = 1
+            return new_node, 1, 0, 0, 0
+
+        return self._insert_from(self.root, i, s, 1, None)
 
     def finger_insert(self, i: int, s: str) -> tuple[AVLNode, int, int, int, int]:
         """Insert value s at index i, starting the search at the first node.
 
         Return the same five items as insert.
         """
-        pass
+        if self._first is None:
+            new_node = AVLNode(s)
+            self.root = new_node
+            self._first = new_node
+            self._last = new_node
+            self._length = 1
+            return new_node, 1, 0, 0, 0
+
+        curr = self._first
+        search_time = 1
+        if self.is_lazy:
+            curr.update_size()
+
+        while i > curr.size and curr.parent is not None:
+            curr = curr.parent
+            search_time += 1
+            if self.is_lazy:
+                curr.update_size()
+
+        return self._insert_from(curr, i, s, search_time, curr)
 
     def delete(self, x: AVLNode):
         """Delete the given node by reference."""
