@@ -8,9 +8,9 @@ signatures and fields. You may add helper methods and fields.
 # ofekb - university username of the first student
 # 213232366       - ID number of the first student
 # Ofek Ben Asulin     - full name of the first student
-# username2 - university username of the second student, if applicable
-# id2       - ID number of the second student, if applicable
-# name2     - full name of the second student, if applicable
+# tomg - university username of the second student, if applicable
+# 328203823       - ID number of the second student, if applicable
+# Tom Geva     - full name of the second student, if applicable
 
 
 class AVLNode:
