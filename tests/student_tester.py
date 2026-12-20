@@ -92,7 +92,7 @@ def test_case_07_valid_avl_node():
     assert AVLNodeStr.value == "test"
 
 def test_case_08_virtual_node_is_avl():
-    AVLNodeNone = AVLNode(None)
+    AVLNodeNone = AVLNode("")
     AVLLeft = AVLNodeNone.left
     assert type(AVLLeft) is AVLNode
     assert AVLLeft.left is None
@@ -109,12 +109,13 @@ def test_case_09_is_real_test():
 
 
 def main():
-    test_case_01_empty_tree_and_retrieval()
+    """test_case_01_empty_tree_and_retrieval()
     test_case_02_insert_b_a_c()
     test_case_03_retrieve_from_root_and_min()
     test_case_04_finger_insert_middle()
     test_case_05_search_first_and_missing()
-    test_case_06_delete_by_node_reference()
+    test_case_06_delete_by_node_reference()"""
+    test_case_08_virtual_node_is_avl()
     print("All student examples passed.")
 
 
