@@ -107,6 +107,196 @@ def test_case_09_is_real_test():
 
     assert AVLNodeStr.is_real_node() and (not AVLNodeNone.is_real_node())
 
+def test_case_10_shared_virtual_node():
+    AVLNodeNone = AVLNode("a")
+    AVLNodeStr = AVLNode("t")
+    assert AVLNodeNone.left is AVLNodeStr.right and AVLNodeStr.right is AVLNode.VIRTUAL
+
+import unittest
+from TreeList import AVLNode, TreeList
+
+
+class TestAVLNodeAndTreeListInit(unittest.TestCase):
+    def setUp(self):
+        # Snapshot the shared virtual node's mutable fields so tests stay isolated.
+        self._virtual_parent = AVLNode.VIRTUAL.parent
+        self._virtual_left = AVLNode.VIRTUAL.left
+        self._virtual_right = AVLNode.VIRTUAL.right
+        self._virtual_height = AVLNode.VIRTUAL.height
+        self._virtual_size = AVLNode.VIRTUAL.size
+
+    def tearDown(self):
+        AVLNode.VIRTUAL.parent = self._virtual_parent
+        AVLNode.VIRTUAL.left = self._virtual_left
+        AVLNode.VIRTUAL.right = self._virtual_right
+        AVLNode.VIRTUAL.height = self._virtual_height
+        AVLNode.VIRTUAL.size = self._virtual_size
+
+    # --- AVLNode tests ---
+
+    def test_virtual_node_defaults_and_methods(self):
+        v = AVLNode.VIRTUAL
+        self.assertFalse(v.is_real_node())
+        self.assertIsNone(v.value)
+        self.assertIsNone(v.left)
+        self.assertIsNone(v.right)
+        self.assertEqual(v.height, -1)
+        self.assertEqual(v.size, 0)
+        self.assertEqual(v.balance_factor(), 0)
+        self.assertFalse(v.update_height())
+        self.assertEqual(v.height, -1)
+        v.update_size()
+        self.assertEqual(v.size, 0)
+
+    def test_real_node_defaults_and_shared_virtual_children(self):
+        a = AVLNode("A")
+        b = AVLNode("B")
+        self.assertTrue(a.is_real_node())
+        self.assertEqual(a.value, "A")
+        self.assertIsNone(a.parent)
+        self.assertEqual(a.height, 0)
+        self.assertEqual(a.size, 1)
+        self.assertIs(a.left, AVLNode.VIRTUAL)
+        self.assertIs(a.right, AVLNode.VIRTUAL)
+        self.assertIs(a.left, b.left)
+        self.assertIs(a.right, b.right)
+
+    def test_explicit_is_real_overrides_and_edge_values(self):
+        empty_str_real = AVLNode("", is_real=True)
+        self.assertTrue(empty_str_real.is_real_node())
+        self.assertEqual(empty_str_real.height, 0)
+        self.assertEqual(empty_str_real.size, 1)
+        self.assertIs(empty_str_real.left, AVLNode.VIRTUAL)
+        self.assertIs(empty_str_real.right, AVLNode.VIRTUAL)
+
+        forced_virtual = AVLNode("sentinel", is_real=False)
+        self.assertFalse(forced_virtual.is_real_node())
+        self.assertEqual(forced_virtual.height, -1)
+        self.assertEqual(forced_virtual.size, 0)
+        self.assertIsNone(forced_virtual.left)
+        self.assertIsNone(forced_virtual.right)
+
+        none_node = AVLNode(None)
+        self.assertFalse(none_node.is_real_node())
+        self.assertIsNone(none_node.parent)
+
+    def test_balance_factor_cases(self):
+        root = AVLNode("R")
+        self.assertEqual(root.balance_factor(), 0)
+
+        # Left-heavy (+1)
+        left = AVLNode("L")
+        left.parent = root
+        root.left = left
+        root.update_height()
+        self.assertEqual(root.balance_factor(), 1)
+
+        # Balanced (0)
+        right = AVLNode("Ri")
+        right.parent = root
+        root.right = right
+        root.update_height()
+        self.assertEqual(root.balance_factor(), 0)
+
+        # Right-heavy (-2) by making right subtree height 2 while left is 0
+        r_child = AVLNode("R1")
+        r_grandchild = AVLNode("R2")
+        r_grandchild.parent = r_child
+        r_child.right = r_grandchild
+        r_grandchild.update_height()
+        r_child.update_height()
+        r_child.parent = root
+        root.right = r_child
+        root.update_height()
+        self.assertEqual(root.balance_factor(), -2)
+
+        # Left-heavy (+2) mirror
+        l_child = AVLNode("L1")
+        l_grandchild = AVLNode("L2")
+        l_grandchild.parent = l_child
+        l_child.left = l_grandchild
+        l_grandchild.update_height()
+        l_child.update_height()
+        l_child.parent = root
+        root.left = l_child
+        root.right = AVLNode.VIRTUAL
+        root.update_height()
+        self.assertEqual(root.balance_factor(), 2)
+
+    def test_update_height_return_value_and_propagation(self):
+        parent = AVLNode("P")
+        child = AVLNode("C")
+        child.parent = parent
+        parent.left = child
+
+        # Child starts at height 0, so parent height changes from 0 to 1.
+        self.assertTrue(parent.update_height())
+        self.assertEqual(parent.height, 1)
+
+        # Calling again with no child changes returns False.
+        self.assertFalse(parent.update_height())
+        self.assertEqual(parent.height, 1)
+
+        # Growing child updates parent again.
+        grandchild = AVLNode("G")
+        grandchild.parent = child
+        child.left = grandchild
+        self.assertTrue(child.update_height())
+        self.assertTrue(parent.update_height())
+        self.assertEqual(parent.height, 2)
+
+    def test_update_size_with_virtual_and_subtrees(self):
+        root = AVLNode("R")
+        left = AVLNode("L")
+        left_child = AVLNode("LL")
+        left_child.parent = left
+        left.left = left_child
+        left.update_size()
+
+        left.parent = root
+        root.left = left
+        root.update_size()
+        self.assertEqual(left.size, 2)
+        self.assertEqual(root.size, 3)
+
+    # --- TreeList.__init__ tests ---
+
+    def test_init_eager_and_lazy_flags(self):
+        eager = TreeList(False)
+        lazy = TreeList(True)
+
+        self.assertIs(eager.is_lazy, False)
+        self.assertIs(lazy.is_lazy, True)
+        self.assertIs(eager._virtual, AVLNode.VIRTUAL)
+        self.assertIs(lazy._virtual, AVLNode.VIRTUAL)
+        self.assertIs(eager.root, AVLNode.VIRTUAL)
+        self.assertIs(lazy.root, AVLNode.VIRTUAL)
+
+    def test_init_empty_state_and_getters(self):
+        tree = TreeList(False)
+        self.assertEqual(tree.length(), 0)
+        self.assertEqual(tree.get_height(), -1)
+        self.assertIsNone(tree.first())
+        self.assertIsNone(tree.last())
+        self.assertEqual(tree.list_to_array(), [])
+        self.assertEqual(tree.search("missing"), -1)
+        self.assertIn(tree.get_root(), (None, tree._virtual))
+
+    def test_init_instance_isolation(self):
+        t1 = TreeList(False)
+        t2 = TreeList(True)
+
+        # Simulate mutations on t1's metadata fields without depending on insert().
+        t1._length = 2
+        t1._first = AVLNode("A")
+        t1._last = AVLNode("B")
+        t1.root = t1._first
+
+        self.assertEqual(t2._length, 0)
+        self.assertIsNone(t2._first)
+        self.assertIsNone(t2._last)
+        self.assertIs(t2.root, AVLNode.VIRTUAL)
+        self.assertFalse(t2.is_lazy)
 
 def main():
     """test_case_01_empty_tree_and_retrieval()
