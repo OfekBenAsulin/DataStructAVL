@@ -184,42 +184,57 @@ class TestAVLNodeAndTreeListInit(unittest.TestCase):
         root = AVLNode("R")
         self.assertEqual(root.balance_factor(), 0)
 
-        # Left-heavy (+1)
+        # Left-heavy (+1): left height 0, right virtual height -1 -> 0 - (-1) = 1.
         left = AVLNode("L")
         left.parent = root
         root.left = left
         root.update_height()
         self.assertEqual(root.balance_factor(), 1)
 
-        # Balanced (0)
+        # Balanced (0): both children height 0 -> 0 - 0 = 0.
         right = AVLNode("Ri")
         right.parent = root
         root.right = right
         root.update_height()
         self.assertEqual(root.balance_factor(), 0)
 
-        # Right-heavy (-2) by making right subtree height 2 while left is 0
-        r_child = AVLNode("R1")
-        r_grandchild = AVLNode("R2")
-        r_grandchild.parent = r_child
-        r_child.right = r_grandchild
-        r_grandchild.update_height()
-        r_child.update_height()
-        r_child.parent = root
-        root.right = r_child
+        # Right-heavy (-1): left height 0, right chain R1 -> R2 height 1 -> 0 - 1 = -1.
+        r1 = AVLNode("R1")
+        r2 = AVLNode("R2")
+        r2.parent = r1
+        r1.right = r2
+        r2.update_height()
+        r1.update_height()
+        r1.parent = root
+        root.right = r1
+        root.update_height()
+        self.assertEqual(root.balance_factor(), -1)
+
+        # Right-heavy (-2): left height 0, right chain R1 -> R2 -> R3 height 2 -> 0 - 2 = -2.
+        r3 = AVLNode("R3")
+        r3.parent = r2
+        r2.right = r3
+        r3.update_height()
+        r2.update_height()
+        r1.update_height()
         root.update_height()
         self.assertEqual(root.balance_factor(), -2)
 
-        # Left-heavy (+2) mirror
-        l_child = AVLNode("L1")
-        l_grandchild = AVLNode("L2")
-        l_grandchild.parent = l_child
-        l_child.left = l_grandchild
-        l_grandchild.update_height()
-        l_child.update_height()
-        l_child.parent = root
-        root.left = l_child
-        root.right = AVLNode.VIRTUAL
+        # Left-heavy (+2): left chain L1 -> L2 -> L3 height 2, right virtual height -1 -> 2 - (-1) = 3
+        # (or with VIRTUAL right child replaced by a height-0 node: 2 - 0 = 2).
+        l1 = AVLNode("L1")
+        l2 = AVLNode("L2")
+        l3 = AVLNode("L3")
+        l3.parent = l2
+        l2.left = l3
+        l2.parent = l1
+        l1.left = l2
+        l3.update_height()
+        l2.update_height()
+        l1.update_height()
+        l1.parent = root
+        root.left = l1
+        root.right = AVLNode("R_leaf")
         root.update_height()
         self.assertEqual(root.balance_factor(), 2)
 
@@ -296,7 +311,7 @@ class TestAVLNodeAndTreeListInit(unittest.TestCase):
         self.assertIsNone(t2._first)
         self.assertIsNone(t2._last)
         self.assertIs(t2.root, AVLNode.VIRTUAL)
-        self.assertFalse(t2.is_lazy)
+        self.assertTrue(t2.is_lazy)
 
 def main():
     """test_case_01_empty_tree_and_retrieval()
