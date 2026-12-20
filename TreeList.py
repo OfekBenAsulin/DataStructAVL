@@ -77,7 +77,11 @@ class TreeList:
         """Initialize an empty tree with one shared virtual node."""
         # is_lazy is True for a lazy tree and False for an eager (not lazy) tree.
         self.is_lazy = is_lazy
-        self.root = None
+        self._virtual = AVLNode.VIRTUAL
+        self.root = self._virtual
+        self._first: AVLNode | None = None
+        self._last: AVLNode | None = None
+        self._length = 0
 
 
     def length(self) -> int:
