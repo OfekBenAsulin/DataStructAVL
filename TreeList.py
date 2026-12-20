@@ -408,19 +408,19 @@ class TreeList:
 
     def first(self) -> AVLNode | None:
         """Return the first node, or None if empty."""
-        pass
+        return self._first
 
     def last(self) -> AVLNode | None:
         """Return the last node, or None if empty."""
-        pass
+        return self._last
 
     def get_root(self) -> AVLNode | None:
         """return the root of the tree"""
-        pass
+        return self.root
 
     def get_height(self) -> int:
         """Return the tree height, or -1 if empty."""
-        pass
+        return self.root.height
 
     def search(self, val: str) -> int:
         """Return the first index containing val, or -1 if absent."""
