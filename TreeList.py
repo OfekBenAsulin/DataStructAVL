@@ -394,7 +394,17 @@ class TreeList:
 
     def list_to_array(self) -> list[str]:
         """Return values in index order."""
-        pass
+        result = []
+        stack = []
+        curr = self.root
+        while stack or curr.is_real_node():
+            while curr.is_real_node():
+                stack.append(curr)
+                curr = curr.left
+            curr = stack.pop()
+            result.append(curr.value)
+            curr = curr.right
+        return result
 
     def first(self) -> AVLNode | None:
         """Return the first node, or None if empty."""
