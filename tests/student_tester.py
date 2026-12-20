@@ -1,6 +1,7 @@
 """Next to TreeList.py, run python3.15 student_tester.py using Python 3.15.2."""
 
 from TreeList import TreeList
+from TreeList  import AVLNode
 
 
 def _build_after_case_02():
@@ -10,6 +11,8 @@ def _build_after_case_02():
     c, search_time, rotations, upwards_traversals, size_updates = tree.insert(2, "C")
     return tree, c, (search_time, rotations, upwards_traversals, size_updates)
 
+def test_case_00_ci_pass_smoke():
+    assert True
 
 def test_case_01_empty_tree_and_retrieval():
     tree = TreeList(False)  # Case 01 - Empty tree and retrieval.
@@ -79,9 +82,30 @@ def test_case_06_delete_by_node_reference():
     tree.delete(duplicate_b)
     assert tree.length() == 4
     assert tree.list_to_array() == ["A", "X", "B", "C"]
+#--------------------custom tests--------------------------------------
 
-def test_case_00_ci_pass_smoke():
-    assert True
+def test_case_07_valid_avl_node():
+    AVLNodeNone = AVLNode(None)
+    AVLNodeStr = AVLNode("test")
+
+    assert AVLNodeNone.value is None
+    assert AVLNodeStr.value == "test"
+
+def test_case_08_virtual_node_is_avl():
+    AVLNodeNone = AVLNode(None)
+    AVLLeft = AVLNodeNone.left
+    assert type(AVLLeft) is AVLNode
+    assert AVLLeft.left is None
+
+def test_case_09_is_real_test():
+    AVLNodeNone = AVLNode(None)
+    AVLNodeStr = AVLNode("test")
+
+    assert not AVLNodeNone.is_real_node()
+    AVLNodeStr.left = AVLNode(None)
+    AVLNodeNone.parent = AVLNode(None)
+
+    assert AVLNodeStr.is_real_node() and (not AVLNodeNone.is_real_node())
 
 
 def main():
