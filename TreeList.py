@@ -86,7 +86,24 @@ class TreeList:
 
     def length(self) -> int:
         """Return the number of items."""
-        pass
+        return self._length
+
+    def _select_from(self, curr: AVLNode, i: int, search_time: int) -> tuple[AVLNode | None, int]:
+            """Descend from real node curr looking for 0-based index i in its subtree."""
+            k = i
+            while True:
+                left_size = curr.left.size
+                if k == left_size:
+                    return curr, search_time
+                if k < left_size:
+                    curr = curr.left
+                else:
+                    k -= left_size + 1
+                    curr = curr.right
+
+                if not curr.is_real_node():
+                    return None, search_time + 1
+                search_time += 1
 
     def retrieve(self, i: int) -> tuple[AVLNode | None, int]:
         """Return (node, search_time), searching from the root.
@@ -94,14 +111,30 @@ class TreeList:
         For an invalid index, return None as the node and count the path
         through the virtual gap. An empty tree has search_time 1.
         """
-        pass
+        if not self.root.is_real_node():
+            return None, 1
+        return self._select_from(self.root, i, 1)
 
     def finger_retrieve(self, i: int) -> tuple[AVLNode | None, int]:
         """Return (node, search_time) for index i, starting at the first node.
 
         Use the same conventions as retrieve for missing indices and empty trees.
         """
-        pass
+        if self._first is None:
+            return None, 1
+
+        curr = self._first
+        search_time = 1
+        if self.is_lazy:
+            curr.update_size()
+
+        while i >= curr.size and curr.parent is not None:
+            curr = curr.parent
+            search_time += 1
+            if self.is_lazy:
+                curr.update_size()
+
+        return self._select_from(curr, i, search_time)
 
     def insert(self, i: int, s: str) -> tuple[AVLNode, int, int, int, int]:
         """Insert value s at index i, starting the search at the root.
