@@ -472,6 +472,102 @@ class TestLengthRetrieveAndFingerRetrieve(unittest.TestCase):
         node, _ = tree.finger_retrieve(2)
         self.assertEqual(node.value, "D")
 
+class TestInsertAndRotations(unittest.TestCase):
+    def _inorder_values(self, node: AVLNode | None) -> list[str]:
+        if node is None or not node.is_real_node():
+            return []
+        return (
+            self._inorder_values(node.left)
+            + [node.value]
+            + self._inorder_values(node.right)
+        )
+
+    def _assert_avl_invariants(self, tree: TreeList, check_all_sizes: bool = True) -> None:
+        """Verify parent links, heights, |BF| <= 1, and (if eager) all sizes."""
+        def check(node: AVLNode, expected_parent: AVLNode | None) -> tuple[int, int]:
+            if not node.is_real_node():
+                return -1, 0
+            self.assertIs(node.parent, expected_parent)
+            lh, ls = check(node.left, node)
+            rh, rs = check(node.right, node)
+            self.assertEqual(node.height, 1 + max(lh, rh))
+            self.assertLessEqual(abs(lh - rh), 1)
+            if check_all_sizes:
+                self.assertEqual(node.size, ls + rs + 1)
+            return node.height, ls + rs + 1
+
+        if tree.root.is_real_node():
+            check(tree.root, None)
+
+    def test_insert_single_and_ll_rotation(self):
+        # Insert 30 at 0, 20 at 0, 10 at 0 -> LL imbalance at 30 -> right rotation.
+        t = TreeList(False)
+        n30, st1, rot1, up1, su1 = t.insert(0, "30")
+        self.assertEqual((st1, rot1, up1, su1), (1, 0, 0, 0))
+        self.assertIs(t.root, n30)
+
+        t.insert(0, "20")
+        t.insert(0, "10")
+        self.assertEqual(self._inorder_values(t.root), ["10", "20", "30"])
+        self.assertEqual(t.root.value, "20")
+        self._assert_avl_invariants(t)
+
+    def test_insert_rr_rotation(self):
+        # Insert 10 at 0, 20 at 1, 30 at 2 -> RR imbalance at 10 -> left rotation.
+        t = TreeList(False)
+        t.insert(0, "10")
+        t.insert(1, "20")
+        _, _, rot, _, _ = t.insert(2, "30")
+        self.assertEqual(rot, 1)
+        self.assertEqual(self._inorder_values(t.root), ["10", "20", "30"])
+        self.assertEqual(t.root.value, "20")
+        self._assert_avl_invariants(t)
+
+    def test_insert_lr_double_rotation(self):
+        # Insert 30 at 0, 10 at 0, 20 at 1 -> LR imbalance at 30 -> double rotation (2).
+        t = TreeList(False)
+        t.insert(0, "30")
+        t.insert(0, "10")
+        _, _, rot, _, _ = t.insert(1, "20")
+        self.assertEqual(rot, 2)
+        self.assertEqual(self._inorder_values(t.root), ["10", "20", "30"])
+        self.assertEqual(t.root.value, "20")
+        self._assert_avl_invariants(t)
+
+    def test_insert_rl_double_rotation(self):
+        # Insert 10 at 0, 30 at 1, 20 at 1 -> RL imbalance at 10 -> double rotation (2).
+        t = TreeList(False)
+        t.insert(0, "10")
+        t.insert(1, "30")
+        _, _, rot, _, _ = t.insert(1, "20")
+        self.assertEqual(rot, 2)
+        self.assertEqual(self._inorder_values(t.root), ["10", "20", "30"])
+        self.assertEqual(t.root.value, "20")
+        self._assert_avl_invariants(t)
+
+    def test_finger_insert_eager_matches_order_and_invariants(self):
+        t = TreeList(False)
+        t.finger_insert(0, "B")
+        t.finger_insert(0, "A")
+        t.finger_insert(2, "C")
+        x, st, rot, up, su = t.finger_insert(1, "X")
+        self.assertEqual((st, rot, up, su), (2, 0, 2, 0))
+        self.assertEqual(self._inorder_values(t.root), ["A", "X", "B", "C"])
+        self.assertIs(t.retrieve(1)[0], x)
+        self.assertIs(t._first, t.retrieve(0)[0])
+        self.assertIs(t._last, t.retrieve(3)[0])
+        self._assert_avl_invariants(t)
+
+    def test_finger_insert_lazy_preserves_order_and_avl_balance(self):
+        t = TreeList(True)
+        for i in range(10):
+            t.finger_insert(0, str(i))
+        expected = [str(i) for i in range(9, -1, -1)]
+        self.assertEqual(self._inorder_values(t.root), expected)
+        self.assertEqual(t.length(), 10)
+        # In lazy mode, left-spine sizes may be stale, so only check structure/heights/BF.
+        self._assert_avl_invariants(t, check_all_sizes=False)
+
 def main():
     """test_case_01_empty_tree_and_retrieval()
     test_case_02_insert_b_a_c()
