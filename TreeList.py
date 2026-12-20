@@ -424,4 +424,17 @@ class TreeList:
 
     def search(self, val: str) -> int:
         """Return the first index containing val, or -1 if absent."""
-        pass
+        stack = []
+        curr = self.root
+        index = 0
+        while stack or curr.is_real_node():
+            while curr.is_real_node():
+                stack.append(curr)
+                curr = curr.left
+            curr = stack.pop()
+            if curr.value == val:
+                return index
+            index += 1
+            curr = curr.right
+        return -1
+      
