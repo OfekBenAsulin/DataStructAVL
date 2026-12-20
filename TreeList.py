@@ -16,19 +16,53 @@ signatures and fields. You may add helper methods and fields.
 class AVLNode:
     """A real AVL node or the shared virtual node."""
 
-    def __init__(self, value: str | None):
+    VIRTUAL: "AVLNode"
+
+    def __init__(self, value: str | None, is_real: bool | None = None):
         """Store value and initialize the node's links, height, and size."""
         self.value = value
-        self.left = None
-        self.right = None
+        self._is_real = (value is not None) if is_real is None else is_real
         self.parent = None
-        self.height = -1
-        self.size = 0
-        # TODO Set the links, height, and size for your real and virtual nodes.
+
+        if self._is_real:
+            self.left = AVLNode.VIRTUAL
+            self.right = AVLNode.VIRTUAL
+            self.height = 0
+            self.size = 1
+        else:
+            self.left = None
+            self.right = None
+            self.height = -1
+            self.size = 0
 
     def is_real_node(self) -> bool:
         """Return True for a real node and False for the virtual node."""
-        pass
+        return self._is_real
+
+    def balance_factor(self) -> int:
+        """Return left.height - right.height for a real node (0 for virtual)."""
+        if not self._is_real:
+            return 0
+        return self.left.height - self.right.height
+
+    def update_height(self) -> bool:
+        """Recompute height from direct children; return True if height changed."""
+        if not self._is_real:
+            return False
+        new_height = 1 + max(self.left.height, self.right.height)
+        changed = new_height != self.height
+        self.height = new_height
+        return changed
+
+    def update_size(self) -> None:
+        """Recompute subtree size from direct children."""
+        if self._is_real:
+            self.size = self.left.size + self.right.size + 1
+
+
+AVLNode.VIRTUAL = AVLNode(None, is_real=False)
+
+    
 
 
 class TreeList:
