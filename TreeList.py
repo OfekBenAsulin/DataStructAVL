@@ -5,9 +5,9 @@ marked with pass. Keep the supplied method
 signatures and fields. You may add helper methods and fields.
 """
 
-# username1 - university username of the first student
-# id1       - ID number of the first student
-# name1     - full name of the first student
+# ofekb - university username of the first student
+# 213232366       - ID number of the first student
+# Ofek Ben Asulin     - full name of the first student
 # username2 - university username of the second student, if applicable
 # id2       - ID number of the second student, if applicable
 # name2     - full name of the second student, if applicable
@@ -44,7 +44,7 @@ class TreeList:
         # is_lazy is True for a lazy tree and False for an eager (not lazy) tree.
         self.is_lazy = is_lazy
         self.root = None
-        
+
 
     def length(self) -> int:
         """Return the number of items."""
