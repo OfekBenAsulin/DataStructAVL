@@ -88,6 +88,8 @@ class TreeList:
         """Return the number of items."""
         return self._length
 
+# helper method for retrieve and finger_retrieve ---------------------------------------
+
     def _select_from(self, curr: AVLNode, i: int, search_time: int) -> tuple[AVLNode | None, int]:
             """Descend from real node curr looking for 0-based index i in its subtree."""
             k = i
@@ -104,6 +106,8 @@ class TreeList:
                 if not curr.is_real_node():
                     return None, search_time + 1
                 search_time += 1
+
+#---------------------------------------------------------------------------------------                
 
     def retrieve(self, i: int) -> tuple[AVLNode | None, int]:
         """Return (node, search_time), searching from the root.
@@ -136,6 +140,7 @@ class TreeList:
 
         return self._select_from(curr, i, search_time)
 
+# helper methods for rotations and rebalancing ------------------------------------------------
 
     def _rotate_right(self, y: AVLNode) -> AVLNode:
         """Perform a right rotation around y and return the new subtree root."""
@@ -275,7 +280,7 @@ class TreeList:
         rotations, upwards_traversals, size_updates = self._rebalance_after_insert(new_node.parent, stop_node)
         return new_node, search_time, rotations, upwards_traversals, size_updates
 
-
+#--------------------------------------------------------------------------------
 
     def insert(self, i: int, s: str) -> tuple[AVLNode, int, int, int, int]:
         """Insert value s at index i, starting the search at the root.
@@ -319,6 +324,8 @@ class TreeList:
 
         return self._insert_from(curr, i, s, search_time, curr)
 
+#helper method for delete --------------------------------------------------------------
+
     def _replace_child(self, parent: AVLNode | None, old_child: AVLNode, new_child: AVLNode) -> None:
         """Replace old_child with new_child under parent (or at self.root)."""
         if parent is None:
@@ -329,6 +336,8 @@ class TreeList:
             parent.right = new_child
         if new_child.is_real_node():
             new_child.parent = parent
+
+#---------------------------------------------------------------------------------------
 
     def delete(self, x: AVLNode):
         """Delete the given node by reference."""
