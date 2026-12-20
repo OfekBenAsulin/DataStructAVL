@@ -319,9 +319,78 @@ class TreeList:
 
         return self._insert_from(curr, i, s, search_time, curr)
 
+    def _replace_child(self, parent: AVLNode | None, old_child: AVLNode, new_child: AVLNode) -> None:
+        """Replace old_child with new_child under parent (or at self.root)."""
+        if parent is None:
+            self.root = new_child
+        elif parent.left is old_child:
+            parent.left = new_child
+        else:
+            parent.right = new_child
+        if new_child.is_real_node():
+            new_child.parent = parent
+
     def delete(self, x: AVLNode):
         """Delete the given node by reference."""
-        pass
+        if x is None or not x.is_real_node():
+            return
+
+        if x is self._first:
+            if x.right.is_real_node():
+                nxt = x.right
+                while nxt.left.is_real_node():
+                    nxt = nxt.left
+                self._first = nxt
+            else:
+                self._first = x.parent
+
+        if x is self._last:
+            if x.left.is_real_node():
+                prv = x.left
+                while prv.right.is_real_node():
+                    prv = prv.right
+                self._last = prv
+            else:
+                self._last = x.parent
+
+        if not x.left.is_real_node() or not x.right.is_real_node():
+            child = x.left if x.left.is_real_node() else x.right
+            rebalance_start = x.parent
+            self._replace_child(x.parent, x, child)
+        else:
+            succ = x.right
+            while succ.left.is_real_node():
+                succ = succ.left
+
+            if succ.parent is x:
+                rebalance_start = succ
+                self._replace_child(x.parent, x, succ)
+                succ.left = x.left
+                succ.left.parent = succ
+            else:
+                rebalance_start = succ.parent
+                self._replace_child(succ.parent, succ, succ.right)
+                self._replace_child(x.parent, x, succ)
+                succ.left = x.left
+                succ.left.parent = succ
+                succ.right = x.right
+                succ.right.parent = succ
+                succ.height = x.height
+                succ.size = x.size
+
+        x.left = self._virtual
+        x.right = self._virtual
+        x.parent = None
+        self._length -= 1
+
+        y = rebalance_start
+        while y is not None:
+            if abs(y.balance_factor()) == 2:
+                y, _ = self._rebalance_node(y)
+            else:
+                y.update_height()
+                y.update_size()
+            y = y.parent
 
     def list_to_array(self) -> list[str]:
         """Return values in index order."""
