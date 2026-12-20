@@ -313,6 +313,165 @@ class TestAVLNodeAndTreeListInit(unittest.TestCase):
         self.assertIs(t2.root, AVLNode.VIRTUAL)
         self.assertTrue(t2.is_lazy)
 
+import unittest
+from TreeList import AVLNode, TreeList
+
+
+class TestLengthRetrieveAndFingerRetrieve(unittest.TestCase):
+    def setUp(self):
+        self._virtual_parent = AVLNode.VIRTUAL.parent
+        self._virtual_left = AVLNode.VIRTUAL.left
+        self._virtual_right = AVLNode.VIRTUAL.right
+        self._virtual_height = AVLNode.VIRTUAL.height
+        self._virtual_size = AVLNode.VIRTUAL.size
+
+    def tearDown(self):
+        AVLNode.VIRTUAL.parent = self._virtual_parent
+        AVLNode.VIRTUAL.left = self._virtual_left
+        AVLNode.VIRTUAL.right = self._virtual_right
+        AVLNode.VIRTUAL.height = self._virtual_height
+        AVLNode.VIRTUAL.size = self._virtual_size
+
+    def _wire_child(self, parent: AVLNode, side: str, child: AVLNode) -> None:
+        setattr(parent, side, child)
+        child.parent = parent
+
+    def _build_balanced_5(self, is_lazy: bool = False) -> tuple[TreeList, list[AVLNode]]:
+        """
+        Manually wire:
+                B (2)
+               /     \
+             A (0)    D (3)
+              \      /     \
+              X (1) C (2)  E (4) -- wait: in-order is [A, X, B, C, D]
+        """
+        tree = TreeList(is_lazy)
+        a, x, b, c, d = (AVLNode(v) for v in ("A", "X", "B", "C", "D"))
+
+        self._wire_child(a, "right", x)
+        self._wire_child(d, "left", c)
+        self._wire_child(b, "left", a)
+        self._wire_child(b, "right", d)
+
+        for node in (x, c, a, d, b):
+            node.update_height()
+            node.update_size()
+
+        tree.root = b
+        tree._first = a
+        tree._last = d
+        tree._length = 5
+        return tree, [a, x, b, c, d]
+
+    # --- length() ---
+
+    def test_length_empty_and_populated(self):
+        tree = TreeList(False)
+        self.assertEqual(tree.length(), 0)
+
+        tree._length = 5
+        self.assertEqual(tree.length(), 5)
+
+    # --- retrieve() ---
+
+    def test_retrieve_empty_tree(self):
+        for is_lazy in (False, True):
+            tree = TreeList(is_lazy)
+            node, search_time = tree.retrieve(0)
+            self.assertIsNone(node)
+            self.assertEqual(search_time, 1)
+
+    def test_retrieve_all_valid_indices_and_search_times(self):
+        tree, nodes = self._build_balanced_5(is_lazy=False)
+        # Path lengths (node count from root B):
+        # 0 (A): B -> A (2)
+        # 1 (X): B -> A -> X (3)
+        # 2 (B): B (1)
+        # 3 (C): B -> D -> C (3)
+        # 4 (D): B -> D (2)
+        expected_times = [2, 3, 1, 3, 2]
+        for i, (expected_node, expected_time) in enumerate(zip(nodes, expected_times)):
+            node, search_time = tree.retrieve(i)
+            self.assertIs(node, expected_node)
+            self.assertEqual(search_time, expected_time)
+
+    def test_retrieve_out_of_bounds_high_and_negative(self):
+        tree, _ = self._build_balanced_5(is_lazy=False)
+
+        # index 5: B -> D -> virtual right of D (2 real + 1 virtual gap = 3)
+        node, search_time = tree.retrieve(5)
+        self.assertIsNone(node)
+        self.assertEqual(search_time, 3)
+
+        # index -1: B -> A -> virtual left of A (2 real + 1 virtual gap = 3)
+        node, search_time = tree.retrieve(-1)
+        self.assertIsNone(node)
+        self.assertEqual(search_time, 3)
+
+    # --- finger_retrieve() ---
+
+    def test_finger_retrieve_empty_tree(self):
+        for is_lazy in (False, True):
+            tree = TreeList(is_lazy)
+            node, search_time = tree.finger_retrieve(0)
+            self.assertIsNone(node)
+            self.assertEqual(search_time, 1)
+
+    def test_finger_retrieve_eager_all_valid_indices(self):
+        tree, nodes = self._build_balanced_5(is_lazy=False)
+        # Climbing from _first (A):
+        # 0 (A): A (1)
+        # 1 (X): A -> X (2)
+        # 2 (B): A -> B (2)
+        # 3 (C): A -> B -> D -> C (4)
+        # 4 (D): A -> B -> D (3)
+        expected_times = [1, 2, 2, 4, 3]
+        for i, (expected_node, expected_time) in enumerate(zip(nodes, expected_times)):
+            node, search_time = tree.finger_retrieve(i)
+            self.assertIs(node, expected_node)
+            self.assertEqual(search_time, expected_time)
+
+    def test_finger_retrieve_lazy_recomputes_stale_left_spine_sizes(self):
+        tree, nodes = self._build_balanced_5(is_lazy=True)
+        a, x, b, c, d = nodes
+
+        # Corrupt sizes on the left spine (A and B), as allowed in lazy mode.
+        a.size = 999
+        b.size = 777
+
+        # Searching for index 1 (X) should repair A's size (to 2) and stop at A.
+        node, search_time = tree.finger_retrieve(1)
+        self.assertIs(node, x)
+        self.assertEqual(search_time, 2)
+        self.assertEqual(a.size, 2)
+
+        # Searching for index 3 (C) should climb to B, repair B's size (to 5), and find C.
+        node, search_time = tree.finger_retrieve(3)
+        self.assertIs(node, c)
+        self.assertEqual(search_time, 4)
+        self.assertEqual(b.size, 5)
+
+    def test_finger_retrieve_out_of_bounds_high_and_negative(self):
+        tree, _ = self._build_balanced_5(is_lazy=False)
+
+        # index 5: A -> B -> D -> virtual right of D (3 real + 1 virtual gap = 4)
+        node, search_time = tree.finger_retrieve(5)
+        self.assertIsNone(node)
+        self.assertEqual(search_time, 4)
+
+        # index -1: A -> virtual left of A (1 real + 1 virtual gap = 2)
+        node, search_time = tree.finger_retrieve(-1)
+        self.assertIsNone(node)
+        self.assertEqual(search_time, 2)
+
+    def test_retrieve_and_finger_retrieve_after_rotations_and_deletes(self):
+        tree = TreeList(False)
+        for idx, val in enumerate(("A", "B", "C", "D", "E")):
+            tree.insert(idx, val)
+        tree.delete(tree.retrieve(2)[0])
+        node, _ = tree.finger_retrieve(2)
+        self.assertEqual(node.value, "D")
+
 def main():
     """test_case_01_empty_tree_and_retrieval()
     test_case_02_insert_b_a_c()
